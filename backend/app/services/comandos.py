@@ -43,6 +43,7 @@ TIPOS_COMANDO: dict[str, bool] = {
     "robby.verificar": True,  # payload: {"proceso": str}; estado en Robby (qa_ctr_log) y en flujos ALFA
     "robby.insertar": True,  # payload: {"nombre_proceso": str}; INSERT en flujos ALFA para que Robby lo ejecute
     # Airflow
+    "airflow.resumen": False,  # el Monitor Airflow de la web: cada DAG con su ultima corrida y las tarjetas
     "airflow.trigger": True,  # payload: {"dag_id": str}
     "airflow.pausar": True,  # payload: {"dag_id": str, "pausar": bool}
     # RA (archivos FTP -> MySQL, el «Actualizar» del Monitor RA de la web)
