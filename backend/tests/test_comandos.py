@@ -66,6 +66,17 @@ def test_monitor_ra_y_reportes_solo_administradores(db, tipo):
     assert S.crear_comando(db, admin, schemas.ComandoIn(tipo=tipo)).tipo == tipo
 
 
+def test_bitacora_de_reportes_la_ve_cualquiera_y_actualizar_en_tableau_solo_administradores(db):
+    ana = usuario(db, "ana")
+    admin = usuario(db, "root", admin=True)
+    assert S.crear_comando(db, ana, schemas.ComandoIn(tipo="bitacora_reportes.resumen")).estado == "pendiente"
+    pedido = schemas.ComandoIn(tipo="bitacora_reportes.ejecutar", payload={"tarea": "abc-123"})
+    with pytest.raises(HTTPException) as exc:
+        S.crear_comando(db, ana, pedido)
+    assert exc.value.status_code == 403
+    assert S.crear_comando(db, admin, pedido).payload == {"tarea": "abc-123"}
+
+
 def test_bloqueos_netezza_los_ve_cualquiera_y_matar_solo_administradores(db):
     ana = usuario(db, "ana")
     admin = usuario(db, "root", admin=True)

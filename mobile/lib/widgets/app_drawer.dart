@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 
 import "../models/usuario.dart";
 import "../screens/ajustes_screen.dart";
+import "../screens/bitacora_reportes_screen.dart";
 import "../screens/ftp_screen.dart";
 import "../screens/infraestructura_screen.dart";
 import "../screens/login_screen.dart";
@@ -119,6 +120,13 @@ class AppDrawer extends StatelessWidget {
                     texto: "Bitácora de errores",
                     activo: tabActual == 3,
                     onTap: () => _irATab(context, 3),
+                  ),
+                  // La ven todos; actualizar un reporte en Tableau es solo de administradores.
+                  _ItemMenu(
+                    icono: Icons.auto_stories_outlined,
+                    texto: "Bitácora de reportes",
+                    subtitulo: "Cómo van hoy los reportes de Tableau",
+                    onTap: () => _abrir(context, const BitacoraReportesScreen()),
                   ),
                   // Monitor RA y Monitor FTP: solo administradores (el backend tambien lo exige).
                   if (usuario?.esAdmin ?? false) ...[
