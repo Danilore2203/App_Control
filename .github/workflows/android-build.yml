@@ -35,6 +35,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.47.9"  # la misma que compila en local; la ultima stable pide Gradle 9.3.1
 
       - run: flutter pub get
 
