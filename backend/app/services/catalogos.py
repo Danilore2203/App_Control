@@ -19,7 +19,7 @@ Todo es idempotente: si OP_PROD reintenta el mismo envio (p.ej. porque se
 le corto la red antes de recibir la respuesta), el resultado es el mismo.
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Iterable, Type
 
 from sqlalchemy import func
@@ -55,6 +55,9 @@ def _aplicar_catalogo(
     if ids_enviados:
         existentes = {obj.id: obj for obj in db.query(modelo).filter(modelo.id.in_(ids_enviados)).all()}
 
+    ahora = datetime.utcnow()
+    recien_quitados = set() if completo else _recien_quitados(modelo.__tablename__, ahora)
+    reinsertadas = 0
     insertadas = actualizadas = 0
     for fila in seccion.upsert:
         # exclude_unset: un campo que el envio no trae no se pisa. Un OP_PROD viejo manda las
@@ -62,6 +65,11 @@ def _aplicar_catalogo(
         datos = {k: v for k, v in fila.model_dump(exclude_unset=True).items() if k in columnas}
         obj = existentes.get(fila.id)
         if obj is None:
+            if (fila.nombre, fila.fuente) in recien_quitados:
+                # Un completo la acaba de quitar y un incremental la trae de nuevo con otro id:
+                # es otra copia de OP_PROD escribiendo el catalogo. No se vuelve a meter.
+                reinsertadas += 1
+                continue
             db.add(modelo(**datos))
             insertadas += 1
         else:
@@ -74,22 +82,34 @@ def _aplicar_catalogo(
 
     a_borrar: set[int] = set(seccion.bajas)
     advertencia = None
+    if reinsertadas:
+        advertencia = (
+            f"{reinsertadas} filas que un envio completo acababa de quitar no se vuelven a insertar "
+            "(otra copia de OP_PROD escribe el catalogo)"
+        )
+        logger.warning("%s: %s", modelo.__tablename__, advertencia)
     if completo:
-        consulta = db.query(modelo.id).filter(modelo.snapshot_fecha == fecha)
+        consulta = db.query(modelo.id, modelo.nombre, modelo.fuente).filter(modelo.snapshot_fecha == fecha)
         if ids_enviados:
             consulta = consulta.filter(modelo.id.notin_(ids_enviados))
-        faltantes = [id_ for (id_,) in consulta.all()]
-        if _envio_sospechosamente_chico(len(ids_enviados), len(ids_enviados) + len(faltantes)):
+        faltantes = consulta.all()
+        # Se compara por nombre, no por fila: si otra copia de OP_PROD reinserta lo mismo con ids
+        # nuevos en cada ciclo, las filas se acumulan (4.446 contra 624 el 3/12/2026) y contando
+        # filas un completo sano parecia "una fraccion" y nunca limpiaba.
+        enviados = {(f.nombre, f.fuente) for f in seccion.upsert}
+        sobrantes = {(nombre, fuente) for _, nombre, fuente in faltantes} - enviados
+        if _envio_sospechosamente_chico(len(enviados), len(enviados) + len(sobrantes)):
             # Un "completo" con una fraccion de lo que hay (origen a medias,
             # otra copia de OP_PROD contra una base vacia) vaciaria el dia
             # entero. Se aplican las altas/cambios pero no las bajas.
             advertencia = (
-                f"completo con {len(ids_enviados)} filas contra {len(ids_enviados) + len(faltantes)} existentes: "
+                f"completo con {len(enviados)} filas contra {len(enviados) + len(sobrantes)} existentes: "
                 "no se borra nada"
             )
             logger.warning("%s: %s", modelo.__tablename__, advertencia)
         else:
-            a_borrar.update(faltantes)
+            a_borrar.update(id_ for id_, _, _ in faltantes)
+            _anotar_quitados(modelo.__tablename__, sobrantes, ahora)
 
     omitidas: set[int] = set()
     if a_borrar and modelo is models.Control:
@@ -106,9 +126,33 @@ def _aplicar_catalogo(
         insertadas=insertadas,
         actualizadas=actualizadas,
         eliminadas=eliminadas,
-        omitidas=len(omitidas),
+        omitidas=len(omitidas) + reinsertadas,
         advertencia=advertencia,
     )
+
+
+# Lo que un envio completo quito del dia: (tabla, nombre, fuente) -> cuando. Si en los minutos
+# siguientes un incremental lo trae de nuevo, es otra copia de OP_PROD (codigo viejo) peleando
+# el catalogo con la que manda: el 3/12/2026 una laptop reinsertaba cada 5 min los 198 DAGs que
+# Airflow ya no carga y la app mostraba 654 DAGs contra 456 de la web. En memoria: si el
+# proceso reinicia, el siguiente completo lo vuelve a anotar.
+_QUITADOS_VIGENCIA = timedelta(minutes=15)
+_quitados: dict[tuple[str, str, str], datetime] = {}
+
+
+def _anotar_quitados(tabla: str, claves: Iterable[tuple[str, str]], ahora: datetime) -> None:
+    for clave in [k for k, cuando in _quitados.items() if ahora - cuando > _QUITADOS_VIGENCIA]:
+        del _quitados[clave]
+    for nombre, fuente in claves:
+        _quitados[(tabla, nombre, fuente)] = ahora
+
+
+def _recien_quitados(tabla: str, ahora: datetime) -> set[tuple[str, str]]:
+    return {
+        (nombre, fuente)
+        for (t, nombre, fuente), cuando in _quitados.items()
+        if t == tabla and ahora - cuando <= _QUITADOS_VIGENCIA
+    }
 
 
 # Un envio que reemplaza "todo" pero trae menos de la mitad de lo que ya hay

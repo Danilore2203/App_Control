@@ -381,3 +381,42 @@ def test_quien_deja_de_ser_admin_en_la_web_deja_de_serlo_en_la_app(db):
     out, admins = enviar([])
     assert out.administradores_quitados == 0
     assert admins == {"jefe", "ana"}
+
+
+def test_un_completo_limpia_las_filas_que_otra_copia_fue_acumulando(db):
+    # La copia que manda envia 30 procesos. Otra copia reinserta 10 que ya no existen, con ids
+    # nuevos en cada ciclo: en la base se juntan muchas mas filas que las 30 del completo.
+    from app.services import catalogos
+
+    catalogos._quitados.clear()
+    buenos = [proceso(i, f"p{i}") for i in range(1, 31)]
+    aplicar_push_catalogos(db, push(completo=True, procesos=buenos))
+    for ciclo in range(1, 6):
+        aplicar_push_catalogos(db, push(procesos=[proceso(1000 * ciclo + i, f"borrado{i}") for i in range(10)]))
+    assert db.query(models.Control).count() == 80
+
+    out = aplicar_push_catalogos(db, push(completo=True, procesos=buenos))
+
+    assert out.procesos.eliminadas == 50 and out.procesos.advertencia is None
+    assert {c.nombre for c in db.query(models.Control).all()} == {f"p{i}" for i in range(1, 31)}
+
+
+def test_lo_que_un_completo_acaba_de_quitar_no_lo_reinserta_un_incremental(db):
+    from app.services import catalogos
+
+    catalogos._quitados.clear()
+    buenos = [proceso(i, f"p{i}") for i in range(1, 31)]
+    aplicar_push_catalogos(db, push(completo=True, procesos=buenos + [proceso(99, "borrado")]))
+    aplicar_push_catalogos(db, push(completo=True, procesos=buenos))
+
+    # La otra copia lo trae de nuevo (id nuevo) junto con un cambio de estado de uno que sigue.
+    out = aplicar_push_catalogos(db, push(procesos=[proceso(500, "borrado"), proceso(1, "p1", estado="ERROR", color="red")]))
+
+    assert (out.procesos.insertadas, out.procesos.actualizadas, out.procesos.omitidas) == (0, 1, 1)
+    assert "otra copia" in out.procesos.advertencia
+    assert db.query(models.Control).filter(models.Control.nombre == "borrado").count() == 0
+    # Un proceso nuevo de verdad (nunca quitado) si entra.
+    assert aplicar_push_catalogos(db, push(procesos=[proceso(501, "nuevo")])).procesos.insertadas == 1
+    # Pasada la vigencia, o si vuelve en un completo, entra otra vez.
+    catalogos._quitados[("dataops_catalogo_procesos", "borrado", "AIRFLOW")] -= catalogos._QUITADOS_VIGENCIA * 2
+    assert aplicar_push_catalogos(db, push(procesos=[proceso(502, "borrado")])).procesos.insertadas == 1
