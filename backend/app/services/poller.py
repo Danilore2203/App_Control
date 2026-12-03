@@ -9,7 +9,13 @@ from sqlalchemy.orm.exc import ObjectDeletedError
 
 from app import models
 from app.services.fcm import enviar_actualizacion_push, enviar_alerta_push, enviar_resumen_push
-from app.services.procesos import color_efectivo, es_core, estado_efectivo, recuperado_confirmado
+from app.services.procesos import (
+    color_efectivo,
+    es_core,
+    estado_efectivo,
+    recuperado_confirmado,
+    ultimo_dia_catalogo,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -517,22 +523,25 @@ def revisar_cambios_nuevos(db: Session) -> int:
 
 
 def _estado_actual_procesos(db: Session) -> list[models.Control]:
-    """Un registro por (nombre, fuente): el de snapshot_ts mas reciente. Misma
-    consulta que expone /controles, para que la alarma se decida sobre
-    exactamente lo mismo que ve el usuario en la app, no sobre un cursor
-    aparte que puede quedar desincronizado."""
+    """Un registro por (nombre, fuente): el de snapshot_ts mas reciente del
+    ultimo dia del catalogo. Misma consulta que expone /controles, para que
+    la alarma se decida sobre exactamente lo mismo que ve el usuario en la
+    app, no sobre un cursor aparte que puede quedar desincronizado."""
 
+    ultimo_dia = ultimo_dia_catalogo(db, models.Control)
     ultimo_por_proceso = (
         db.query(
             models.Control.nombre,
             models.Control.fuente,
             func.max(models.Control.snapshot_ts).label("ultimo_ts"),
         )
+        .filter(models.Control.snapshot_fecha == ultimo_dia)
         .group_by(models.Control.nombre, models.Control.fuente)
         .subquery()
     )
     return (
         db.query(models.Control)
+        .filter(models.Control.snapshot_fecha == ultimo_dia)
         .join(
             ultimo_por_proceso,
             (models.Control.nombre == ultimo_por_proceso.c.nombre)

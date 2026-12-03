@@ -42,6 +42,18 @@ def recuperado_confirmado(proceso) -> bool:
     return color_efectivo(proceso) == "green" and (proceso.estado or "").strip().upper() == "OK"
 
 
+def ultimo_dia_catalogo(db, modelo):
+    """Dia mas reciente que tiene filas en el catalogo (`modelo` es Control o
+    Tabla). El estado actual sale solo de ese dia: OP_PROD manda cada dia el
+    catalogo entero, asi que un proceso que ya no viene (p.ej. un DAG borrado
+    de Airflow) dejo de existir. Tomar "la ultima fila de cada nombre" sin
+    mirar el dia lo seguia mostrando hasta 60 dias, con el estado -a menudo
+    ERROR- de su ultimo dia. None si el catalogo esta vacio."""
+    from sqlalchemy import func
+
+    return db.query(func.max(modelo.snapshot_fecha)).scalar()
+
+
 # Vigencia de la ultima corrida recibida del Monitor Airflow: si hace mas de
 # esto que no llega nada, se vuelve a lo que diga el catalogo.
 VIGENCIA_ESTADO_AIRFLOW_MINUTOS = 30

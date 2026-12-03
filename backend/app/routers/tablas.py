@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app import auth, models, schemas
 from app.database import get_db
+from app.services.procesos import ultimo_dia_catalogo
 
 router = APIRouter(prefix="/tablas", tags=["tablas"])
 
@@ -21,6 +22,8 @@ def listar_tablas(
     snapshot_ts), sin reclasificacion: las tablas no tienen DEMORADO."""
     ultima_por_tabla = (
         db.query(models.Tabla)
+        # Solo el ultimo dia del catalogo, igual que /controles.
+        .filter(models.Tabla.snapshot_fecha == ultimo_dia_catalogo(db, models.Tabla))
         .distinct(models.Tabla.nombre, models.Tabla.fuente)
         .order_by(
             models.Tabla.nombre,
