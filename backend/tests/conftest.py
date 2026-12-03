@@ -31,3 +31,12 @@ def db():
     finally:
         sesion.close()
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _sin_quitados_de_otra_prueba():
+    """catalogos._quitados vive en memoria del proceso: que una prueba no le deje nombres a otra."""
+    from app.services import catalogos
+
+    catalogos._quitados.clear()
+    yield
