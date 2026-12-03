@@ -112,8 +112,12 @@ class MonitorAirflowDatos {
     return MonitorAirflowDatos(dags: dags, conteo: conteo, enVivo: false);
   }
 
-  int cuenta(String categoria) => conteo[categoria] ?? 0;
-  int get total => conteo["total"] ?? dags.length;
+  /// El monitor es de DAGs activos: un pausado no entra en ninguna tarjeta ni
+  /// en «Todos». Se cuenta sobre la lista (y no con `conteo`) porque el «otro»
+  /// y el «total» de OP incluyen pausados.
+  int cuenta(String categoria) => dags.where((d) => !d.pausado && d.categoria == categoria).length;
+  int get pausados => dags.where((d) => d.pausado).length;
+  int get total => dags.length - pausados;
 
   /// «10:15», la hora en que OP leyó el Airflow.
   String? get vistoA {

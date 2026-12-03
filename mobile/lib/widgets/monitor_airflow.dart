@@ -89,13 +89,10 @@ class _MonitorAirflowState extends State<MonitorAirflow> {
 
   bool _visible(DagAirflow d) {
     if (_busqueda.isNotEmpty && !"${d.dagId} ${d.owners.join(" ")}".toLowerCase().contains(_busqueda)) return false;
-    if (_soloPausados && !d.pausado) return false;
+    // Solo DAGs activos; los pausados salen únicamente con «Solo pausados».
+    if (d.pausado != _soloPausados) return false;
     final t = _tarjeta;
-    if (t == null) return true;
-    if (d.tarjeta != t) return false;
-    // Como en la web: Error y OK cuentan solo DAGs activos; los pausados salen con «Solo pausados».
-    if ((d.categoria == "error_pausado" || d.categoria == "ok_pausado") && !_soloPausados) return false;
-    return true;
+    return t == null || d.tarjeta == t;
   }
 
   @override
@@ -110,10 +107,7 @@ class _MonitorAirflowState extends State<MonitorAirflow> {
     }
     final visibles = datos.dags.where(_visible).toList();
     final avisos = <String>[
-      if (datos.cuenta("otro") > 0) "${datos.cuenta("otro")} sin última corrida o en otro estado",
-      if (datos.cuenta("error_pausado") > 0)
-        "${datos.cuenta("error_pausado")} pausados con la última corrida fallida no cuentan en Error",
-      if (datos.cuenta("ok_pausado") > 0) "${datos.cuenta("ok_pausado")} pausados con la última corrida buena no cuentan en OK",
+      if (datos.pausados > 0) "Solo DAGs activos: ${datos.pausados} pausados no se cuentan ni se listan",
     ];
     return SliverMainAxisGroup(
       slivers: [
@@ -249,6 +243,8 @@ class _Tarjetas extends StatelessWidget {
     ("corriendo", "Corriendo", Icons.play_circle_outline),
     ("en_cola", "En cola", Icons.layers_outlined),
     ("reintentando", "Reintentando", Icons.replay_rounded),
+    // Activos que nunca corrieron: con esta, las tarjetas suman «Todos».
+    ("otro", "Sin corrida", Icons.remove_circle_outline),
   ];
 
   @override
@@ -294,6 +290,11 @@ class _Tarjetas extends StatelessWidget {
             tile(_todas[4]),
           ],
         ),
+        // Solo se muestra si hay alguno.
+        if (datos.cuenta("otro") > 0) ...[
+          const SizedBox(height: 8),
+          Row(children: [tile(_todas[5]), const Spacer(flex: 2)]),
+        ],
       ],
     );
   }
