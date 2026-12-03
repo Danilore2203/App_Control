@@ -77,6 +77,11 @@ def test_bitacora_de_reportes_la_ve_cualquiera_y_actualizar_en_tableau_solo_admi
     assert S.crear_comando(db, admin, pedido).payload == {"tarea": "abc-123"}
 
 
+def test_el_monitor_airflow_lo_ve_cualquiera(db):
+    ana = usuario(db, "ana")
+    assert S.crear_comando(db, ana, schemas.ComandoIn(tipo="airflow.resumen")).estado == "pendiente"
+
+
 def test_bloqueos_netezza_los_ve_cualquiera_y_matar_solo_administradores(db):
     ana = usuario(db, "ana")
     admin = usuario(db, "root", admin=True)

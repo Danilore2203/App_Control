@@ -24,6 +24,7 @@ import "../widgets/indicador_ejecucion.dart";
 import "../services/ejecucion_actual.dart";
 import "../widgets/detalle_proceso_sheet.dart";
 import "../widgets/estado_vacio.dart";
+import "../widgets/monitor_airflow.dart";
 import "../widgets/monitoreo_por_fuente.dart";
 import "../widgets/pestanas.dart";
 import "../widgets/salud_sistema.dart";
@@ -567,6 +568,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // como error en el resumen).
         final criticos = todos.where((c) => c.color == "red" && !c.esDemorado).toList();
         final fuentesCriticas = criticos.map((c) => c.fuente).toSet().toList();
+
+        // Airflow se ve como el Monitor Airflow de la web: sus tarjetas y sus
+        // DAGs salen de OP en vivo, no del catalogo (que queda de respaldo).
+        if (_vista == "AIRFLOW") {
+          return RefreshIndicator(
+            onRefresh: _recargarControles,
+            child: CustomScrollView(
+              key: const PageStorageKey("lista-airflow"),
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(child: _buildPestanas(catalogo)),
+                MonitorAirflow(
+                  catalogo: todos,
+                  onTocarDag: (dagId) {
+                    // El detalle (ejecutar, pausar, historial) es el del catalogo.
+                    final control = todos.where((c) => c.nombre == dagId).firstOrNull;
+                    if (control != null) mostrarDetalleProceso(context, control);
+                  },
+                ),
+              ],
+            ),
+          );
+        }
 
         return RefreshIndicator(
           onRefresh: _recargarControles,
