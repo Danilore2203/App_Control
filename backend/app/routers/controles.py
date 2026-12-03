@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app import auth, models, schemas
 from app.database import get_db
-from app.services.procesos import aplicar_estados_airflow, color_efectivo, estado_efectivo
+from app.services.procesos import aplicar_estados_airflow, color_efectivo, estado_efectivo, ultimo_dia_catalogo
 
 router = APIRouter(prefix="/controles", tags=["controles"])
 
@@ -42,7 +42,8 @@ def listar_controles(
     usuario_actual: models.Usuario = Depends(auth.obtener_usuario_actual),
 ):
     """Estado actual de cada proceso en dataops_catalogo_procesos: un registro
-    por (nombre, fuente), el de snapshot_ts mas reciente. La tabla guarda un
+    por (nombre, fuente), el de snapshot_ts mas reciente del ultimo dia del
+    catalogo (ver ultimo_dia_catalogo). La tabla guarda un
     historico de snapshots por dia, asi que no alcanza con tomar las ultimas N
     filas por id: eso mezcla corridas de distintos dias y trunca procesos.
 
@@ -53,6 +54,8 @@ def listar_controles(
     ella ya crecida superaba el statement_timeout de Postgres."""
     ultimo_por_proceso = (
         db.query(models.Control)
+        # Solo el ultimo dia del catalogo: lo que ya no viene no se muestra.
+        .filter(models.Control.snapshot_fecha == ultimo_dia_catalogo(db, models.Control))
         .distinct(models.Control.nombre, models.Control.fuente)
         .order_by(
             models.Control.nombre,

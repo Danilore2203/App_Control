@@ -57,6 +57,9 @@ TIPOS_COMANDO: dict[str, bool] = {
     "reportes.cola.iniciar": True,  # «Iniciar cola»: abre los elegibles, cada uno a su hora
     "reportes.cola.estado": True,
     "reportes.cola.detener": True,  # «Cancelar pendientes»
+    # Bitacora de reportes (reportes de Tableau que se siguen hoy, /bitacora-reportes en la web).
+    "bitacora_reportes.resumen": False,  # como va cada reporte: lo ve cualquier usuario
+    "bitacora_reportes.ejecutar": True,  # payload: {"tarea": str}; «Actualizar en Tableau ahora»
 }
 
 # Si OP_PROD no lo retiro en este tiempo esta caido o sin red: la app no
