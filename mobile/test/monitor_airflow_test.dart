@@ -58,8 +58,9 @@ Future<List<String>> _abrir(WidgetTester tester, AirflowService servicio, {List<
 void main() {
   test("MonitorAirflowDatos lee los DAGs y las tarjetas como los manda OP_PROD", () {
     final d = MonitorAirflowDatos.fromJson(_json);
-    expect((d.total, d.cuenta("ok"), d.cuenta("error"), d.cuenta("error_pausado"), d.vistoA, d.inactivos),
-        (4, 1, 1, 1, "10:15", 198));
+    // Solo activos: el pausado no entra en «Todos» ni en ninguna tarjeta.
+    expect((d.total, d.cuenta("ok"), d.cuenta("error"), d.cuenta("corriendo"), d.pausados, d.vistoA, d.inactivos),
+        (3, 1, 1, 1, 1, "10:15", 198));
     expect((d.dags[2].enCurso, d.dags[2].duracionSeg, d.dags[3].tarjeta, d.dags[3].pausado), (true, 900, "error", true));
   });
 
@@ -69,7 +70,7 @@ void main() {
       _control("b", "ERROR", "red"),
       _control("c", "PAUSADO", "gray"),
     ]);
-    expect((d.enVivo, d.total, d.cuenta("ok"), d.cuenta("error"), d.cuenta("otro")), (false, 3, 1, 1, 1));
+    expect((d.enVivo, d.total, d.cuenta("ok"), d.cuenta("error"), d.cuenta("otro"), d.pausados), (false, 2, 1, 1, 0, 1));
     expect(d.dags[2].pausado, isTrue);
   });
 
@@ -78,8 +79,13 @@ void main() {
     for (final t in ["Todos", "OK", "Error", "Corriendo", "En cola", "Reintentando"]) {
       expect(find.text(t.toUpperCase()), findsOneWidget, reason: t); // la etiqueta va en mayúsculas
     }
-    expect(find.textContaining("pausados con la última corrida fallida no cuentan en Error"), findsOneWidget);
-    expect(find.text("dag_pausado_falla"), findsOneWidget);
+    expect(find.textContaining("1 pausados no se cuentan ni se listan"), findsOneWidget);
+    expect(find.text("dag_ok"), findsOneWidget);
+    expect(find.text("dag_pausado_falla"), findsNothing); // solo activos
+
+    // Las tarjetas suman «Todos».
+    final d = MonitorAirflowDatos.fromJson(_json);
+    expect(["ok", "error", "corriendo", "en_cola", "reintentando", "otro"].fold<int>(0, (s, c) => s + d.cuenta(c)), d.total);
 
     await tester.tap(find.text("ERROR"));
     await tester.pump();
